@@ -1,0 +1,6 @@
+{
+  "name": "SwaraLoka",
+  "description": "Interactive multilingual music learning studio and installable mobile PWA supporting Carnatic, Hindustani, Sufi, and Western music in Malayalam, English, and all languages.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
