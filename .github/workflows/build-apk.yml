@@ -55,10 +55,10 @@ jobs:
             convert public/pwa-maskable-512x512.png -resize "${fg_sz}x${fg_sz}" "${dir}/ic_launcher_foreground.png"
           done
           if [ -f android/app/src/main/res/values/ic_launcher_background.xml ]; then
-            sed -i 's/#[0-9A-Fa-f]\{6\}/#0C182C/g' android/app/src/main/res/values/ic_launcher_background.xml
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#DE4E40/g' android/app/src/main/res/values/ic_launcher_background.xml
           else
             mkdir -p android/app/src/main/res/values
-            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0C182C</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#DE4E40</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
           fi
 
       - name: Configure Audio Permissions in AndroidManifest

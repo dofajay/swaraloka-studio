@@ -340,8 +340,8 @@ export default function App() {
           >
             <img
               src="/pwa-192x192.png"
-              alt=""
-              className="h-7 w-7 rounded-lg object-cover shadow-xs"
+              alt="SwaraLoka icon"
+              className="h-8 w-8 rounded-lg object-cover shadow-xs"
             />
             <span>SwaraLoka</span>
           </button>

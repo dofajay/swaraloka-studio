@@ -1,6 +1,9 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  BookOpen,
+  Compass,
   Guitar,
+  Heart,
   Music,
   Piano,
   Play,
@@ -9,6 +12,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  CHORD_QUALITY_GUIDES,
+  CHORD_SITUATION_PRESETS,
+  getDegreeRoleNote,
+  type ChordSituationPreset,
+} from '../data/chordGuides';
 import {
   GUITAR_STRINGS_OPEN,
   KEYBOARD_NOTES,
@@ -292,9 +301,13 @@ export const PianoGuitarJamStudio: React.FC<PianoGuitarJamStudioProps> = ({langC
   const [activeGuitarCell, setActiveGuitarCell] = useState<string | null>(null);
   const [isJamLooping, setIsJamLooping] = useState(false);
   const [jamStepIdx, setJamStepIdx] = useState(-1);
+  const [moodFilter, setMoodFilter] = useState<'all' | ChordSituationPreset['category']>('all');
+  const [activeSituationId, setActiveSituationId] = useState<string | null>(null);
+  const [activeSituationStep, setActiveSituationStep] = useState(-1);
 
   const jamIntervalRef = useRef<number | null>(null);
   const jamCountRef = useRef(0);
+  const situationTimersRef = useRef<number[]>([]);
 
   const availableScales = useMemo(
     () => MODE_SCALES.filter((s) => s.tradition === traditionMode),
@@ -337,9 +350,17 @@ export const PianoGuitarJamStudio: React.FC<PianoGuitarJamStudioProps> = ({langC
     }
   }, [rootPc, activeScale.id]);
 
+  const clearSituationPlayback = () => {
+    situationTimersRef.current.forEach((id) => window.clearTimeout(id));
+    situationTimersRef.current = [];
+    setActiveSituationId(null);
+    setActiveSituationStep(-1);
+  };
+
   useEffect(() => {
     return () => {
       if (jamIntervalRef.current) window.clearInterval(jamIntervalRef.current);
+      clearSituationPlayback();
       audioEngine.stopDrone();
     };
   }, []);
@@ -522,6 +543,45 @@ export const PianoGuitarJamStudio: React.FC<PianoGuitarJamStudioProps> = ({langC
       }, idx * 310);
     });
   };
+
+  const playSituationProgression = (preset: ChordSituationPreset) => {
+    if (activeSituationId === preset.id) {
+      clearSituationPlayback();
+      return;
+    }
+    setIsJamLooping(false);
+    clearSituationPlayback();
+    setActiveSituationId(preset.id);
+
+    preset.steps.forEach((step, idx) => {
+      const timerId = window.setTimeout(() => {
+        const chordRoot = (rootPc + step.semitoneOffset) % 12;
+        const built = buildChordData(chordRoot, step.quality, step.degreeLabel);
+        setActiveSituationStep(idx);
+        playBuiltChord(built);
+        setActiveNoteMsg(
+          `${built.symbol} (${step.degreeLabel}) — ${isMl ? step.whyHereMl : step.whyHereEn}`
+        );
+      }, idx * 1200);
+      situationTimersRef.current.push(timerId);
+    });
+
+    const endTimer = window.setTimeout(() => {
+      setActiveSituationId(null);
+      setActiveSituationStep(-1);
+    }, preset.steps.length * 1200 + 400);
+    situationTimersRef.current.push(endTimer);
+  };
+
+  const activeQualityGuide = CHORD_QUALITY_GUIDES[selectedChord.quality];
+  const activeDegreeNote = getDegreeRoleNote(selectedChord.degreeLabel);
+  const filteredSituations = useMemo(
+    () =>
+      moodFilter === 'all'
+        ? CHORD_SITUATION_PRESETS
+        : CHORD_SITUATION_PRESETS.filter((p) => p.category === moodFilter),
+    [moodFilter]
+  );
 
   return (
     <section className="rounded-2xl border-2 border-amber-300 bg-white/95 p-5 shadow-sm backdrop-blur-sm dark:border-amber-800 dark:bg-slate-900/90 sm:p-6 space-y-6">
@@ -894,6 +954,108 @@ export const PianoGuitarJamStudio: React.FC<PianoGuitarJamStudioProps> = ({langC
             </div>
           </div>
         </div>
+
+        {/* LIVE CHORD FEEL, SITUATIONS & NEXT CHORD RESOLUTION DETAIL BOX */}
+        <div className="rounded-xl border border-emerald-200/90 bg-white/95 p-4 dark:border-emerald-800/70 dark:bg-slate-900/90 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg bg-emerald-700 px-2.5 py-0.5 font-display text-sm font-bold text-white">
+                  {selectedChord.symbol}
+                </span>
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  {isMl ? activeQualityGuide.titleMl : activeQualityGuide.titleEn}
+                </span>
+              </div>
+              {activeDegreeNote && (
+                <p className="text-xs font-medium text-indigo-800 dark:text-indigo-300">
+                  {isMl
+                    ? `${activeDegreeNote.roleMl}: ${activeDegreeNote.whenToUseMl}`
+                    : `${activeDegreeNote.roleEn}: ${activeDegreeNote.whenToUseEn}`}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(isMl ? activeQualityGuide.emotionTagsMl : activeQualityGuide.emotionTagsEn).map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md bg-amber-100/90 px-2 py-0.5 text-[10.5px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+            <div className="space-y-2 md:col-span-5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isMl ? 'ഈ കോർഡിന്റെ ഫീൽ (Musical Feel)' : 'Emotional Feel & Sound'}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                {isMl ? activeQualityGuide.feelSummaryMl : activeQualityGuide.feelSummaryEn}
+              </p>
+              <div className="rounded-lg bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/80 dark:text-slate-300 space-y-1">
+                <div>
+                  <strong className="text-slate-800 dark:text-slate-100">
+                    {isMl ? 'പാട്ടിലെ സ്ഥാനം: ' : 'Song Section: '}
+                  </strong>
+                  {isMl ? activeQualityGuide.songSectionsMl : activeQualityGuide.songSectionsEn}
+                </div>
+                <div>
+                  <strong className="text-amber-800 dark:text-amber-300">
+                    {isMl ? 'കർണാടക രാഗ ബന്ധം: ' : 'Carnatic Link: '}
+                  </strong>
+                  {isMl ? activeQualityGuide.carnaticConnectionMl : activeQualityGuide.carnaticConnectionEn}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2 md:col-span-7">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {isMl
+                    ? 'ഏതെല്ലാം സിറ്റുവേഷനിൽ ഉപയോഗിക്കണം? (When & Where to Use)'
+                    : 'Best Musical Situations to Use This Chord'}
+                </span>
+              </div>
+              <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                {(isMl ? activeQualityGuide.situationsMl : activeQualityGuide.situationsEn).map((sit) => (
+                  <li key={sit} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+                    <span>{sit}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mr-1">
+                  {isMl ? 'അടുത്തതായി പരീക്ഷിക്കാവുന്ന കോർഡുകൾ:' : 'Try Next Chord:'}
+                </span>
+                {activeQualityGuide.nextChordSuggestions.map((sug) => {
+                  const nextRoot = (selectedChord.rootPc + sug.semitoneFromChordRoot) % 12;
+                  const nextChord = buildChordData(nextRoot, sug.targetQuality, 'Next');
+                  return (
+                    <button
+                      key={`${sug.labelEn}-${nextChord.symbol}`}
+                      type="button"
+                      onClick={() => playBuiltChord(nextChord)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200"
+                    >
+                      <span>{nextChord.symbol}</span>
+                      <span className="font-normal opacity-80">
+                        ({isMl ? sug.labelMl : sug.labelEn})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* 1. PLAYABLE PIANO KEYBOARD (CARNATIC SWARAS OR WESTERN LETTERS + 1-FINGER CHORD OPTION) */}
@@ -1164,6 +1326,161 @@ export const PianoGuitarJamStudio: React.FC<PianoGuitarJamStudioProps> = ({langC
               ))}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* 3. COMPLETE CHORD SITUATIONS & MOOD/FEEL GUIDE (PLAYABLE DEMOS TRANSPOSED TO ACTIVE ROOT) */}
+      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900/70 dark:bg-indigo-950/20 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-indigo-100 pb-3 dark:border-indigo-900/50">
+          <div className="space-y-1">
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
+              <BookOpen className="h-4 w-4 text-indigo-700 dark:text-indigo-400" aria-hidden="true" />
+              <span>
+                {isMl
+                  ? `3. കോർഡുകളുടെ ഫീലും ഉപയോഗിക്കേണ്ട സിറ്റുവേഷനുകളും (${NOTE_NAMES[rootPc]} റൂട്ടിൽ)`
+                  : `3. Detailed Chord Situations & Emotional Feel Guide (in ${NOTE_NAMES[rootPc]})`}
+              </span>
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              {isMl
+                ? 'സന്തോഷം, വിരഹം, പ്രണയം, ഭക്തി, സസ്‌പെൻസ്, സൂഫി തുടങ്ങി ഓരോ സിറ്റുവേഷനിലും ഏതെല്ലാം കോർഡുകൾ ഉപയോഗിക്കണമെന്ന് വായിച്ചും പ്ലേ ചെയ്തു കേട്ടും പഠിക്കാം.'
+                : 'Tap any mood progression below to hear exactly how Major, Minor, Maj7, m7, Sus4, Dim, and 7th chords create each emotion in real songs.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                {id: 'all', ml: 'എല്ലാം', en: 'All'},
+                {id: 'happy', ml: 'സന്തോഷം', en: 'Happy'},
+                {id: 'sad', ml: 'വിരഹം / സങ്കടം', en: 'Sad'},
+                {id: 'romantic', ml: 'പ്രണയം', en: 'Romantic'},
+                {id: 'devotional', ml: 'ഭക്തി / ശാന്തി', en: 'Devotional'},
+                {id: 'suspense', ml: 'സസ്‌പെൻസ്', en: 'Suspense'},
+                {id: 'groove', ml: 'സൂഫി / ഗ്രൂവ്', en: 'Sufi / Groove'},
+              ] as {id: 'all' | ChordSituationPreset['category']; ml: string; en: string}[]
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setMoodFilter(f.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  moodFilter === f.id
+                    ? 'bg-indigo-700 text-white'
+                    : 'border border-indigo-200 bg-white text-slate-700 hover:bg-indigo-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                }`}
+              >
+                {isMl ? f.ml : f.en}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {filteredSituations.map((preset) => {
+            const isPlayingThis = activeSituationId === preset.id;
+            return (
+              <article
+                key={preset.id}
+                className={`flex flex-col justify-between rounded-2xl border p-4 transition-colors space-y-3 ${
+                  isPlayingThis
+                    ? 'border-indigo-600 bg-white shadow-md dark:border-indigo-400 dark:bg-slate-900'
+                    : 'border-indigo-200/80 bg-white/95 dark:border-slate-800 dark:bg-slate-900/90'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                        {isMl ? preset.feelBadgeMl : preset.feelBadgeEn}
+                      </span>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {isMl ? preset.titleMl : preset.titleEn}
+                      </h4>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => playSituationProgression(preset)}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold text-white shrink-0 ${
+                        isPlayingThis ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-700 hover:bg-indigo-800'
+                      }`}
+                    >
+                      {isPlayingThis ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      <span>
+                        {isPlayingThis
+                          ? isMl
+                            ? 'നിർത്തുക'
+                            : 'Stop'
+                          : isMl
+                            ? 'ഫീൽ കേൾക്കൂ'
+                            : 'Play Feel'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {isMl ? preset.feelDetailMl : preset.feelDetailEn}
+                  </p>
+
+                  {/* Interactive Transposed Chords for this Situation */}
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {preset.steps.map((st, sIdx) => {
+                      const cRoot = (rootPc + st.semitoneOffset) % 12;
+                      const built = buildChordData(cRoot, st.quality, st.degreeLabel);
+                      const isStepActive = isPlayingThis && activeSituationStep === sIdx;
+                      return (
+                        <button
+                          key={`${preset.id}-${sIdx}`}
+                          type="button"
+                          onClick={() => playBuiltChord(built)}
+                          className={`flex flex-col items-start rounded-xl border p-2 text-left transition-all ${
+                            isStepActive
+                              ? 'border-amber-500 bg-amber-100 text-slate-950 scale-[1.03] dark:bg-amber-900/60 dark:text-white'
+                              : selectedChord.symbol === built.symbol
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-100'
+                                : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <span className="font-display text-sm font-bold">{built.symbol}</span>
+                            <span className="font-mono-data text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300">
+                              {st.degreeLabel}
+                            </span>
+                          </div>
+                          <span className="mt-0.5 text-[10px] leading-tight text-slate-500 dark:text-slate-400">
+                            {isMl ? st.whyHereMl : st.whyHereEn}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* When to Use Situations */}
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[10.5px] font-bold text-slate-700 dark:text-slate-200">
+                      {isMl ? 'ഉപയോഗിക്കേണ്ട സിറ്റുവേഷനുകൾ:' : 'When to Use:'}
+                    </div>
+                    <ul className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      {(isMl ? preset.situationsMl : preset.situationsEn).map((line) => (
+                        <li key={line} className="flex items-start gap-1.5">
+                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-indigo-500" aria-hidden="true" />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[10.5px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <span className="font-semibold text-amber-800 dark:text-amber-300">
+                    {isMl ? preset.carnaticRagaHintMl : preset.carnaticRagaHintEn}
+                  </span>
+                  <span className="font-mono-data">{preset.tempoHint}</span>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

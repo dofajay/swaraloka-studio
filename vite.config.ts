@@ -12,14 +12,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'SwaraLoka Music Studio',
           short_name: 'SwaraLoka',
           description: 'Learn Carnatic, Hindustani, and Western music in all languages with interactive instruments, ear training, and AI lessons.',
-          theme_color: '#0F172A',
-          background_color: '#F8FAFC',
+          theme_color: '#DC483E',
+          background_color: '#F57A37',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
