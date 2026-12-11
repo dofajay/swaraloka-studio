@@ -309,6 +309,25 @@ class StudioAudioEngine {
     }
   }
 
+  public playChord(
+    freqs: number[],
+    timbre: InstrumentTimbre = 'piano',
+    durationSec = 0.85,
+    strumDelayMs = 36
+  ): void {
+    const gapMs = timbre === 'guitar' || timbre === 'veena' ? strumDelayMs : 12;
+    freqs.forEach((f, idx) => {
+      if (!Number.isFinite(f) || f <= 0) return;
+      if (gapMs <= 0 || idx === 0) {
+        this.playNote(f, timbre, durationSec);
+      } else {
+        window.setTimeout(() => {
+          this.playNote(f, timbre, durationSec);
+        }, idx * gapMs);
+      }
+    });
+  }
+
   public startDrone(baseFreq = 261.63): void {
     this.stopDrone();
     const ctx = this.getContext();

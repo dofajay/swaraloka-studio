@@ -3,10 +3,13 @@ import {
   Activity,
   ArrowRight,
   AudioLines,
+  Bell,
   CheckCircle2,
   Circle,
   Compass,
+  Disc3,
   Drum,
+  Globe,
   Guitar,
   HelpCircle,
   Layers,
@@ -16,9 +19,11 @@ import {
   Palette,
   PenTool,
   Piano,
+  Search,
   Sparkles,
   Video,
 } from 'lucide-react';
+import {SUPPORTED_LANGUAGES} from '../data/languages';
 import {MusicEssentialsSuite} from './MusicEssentialsSuite';
 import {YouTubeVideoSection} from './YouTubeVideoSection';
 
@@ -96,8 +101,8 @@ const CURRICULUM_STEPS: CurriculumStep[] = [
     topicsMl: ['ഗിറ്റാർ കോർഡുകൾ (C-G-Am-F)', 'ഡ്രംസ് & തബല സീക്വൻസർ', 'ഫ്ലൂട്ട് ഫിംഗറിംഗ് & വയലിൻ'],
     topicsEn: ['Guitar Chords & Strumming', 'Drums & Tabla Sequencer', 'Flute Fingering & Violin Positions'],
     targetTab: 'instruments',
-    targetSubSection: 'guitar',
-    doubtTopic: 'Guitar chords, Drums/Tabla grooves, Flute fingering, or Violin bowing',
+    targetSubSection: 'piano-guitar',
+    doubtTopic: 'Piano & Guitar chords, Root Shruti, Carnatic/Western scales, Drums/Tabla, or Flute',
   },
   {
     id: 'step-05-daw-voice',
@@ -132,18 +137,32 @@ const PROGRESS_STORAGE_KEY = 'swaraloka_curriculum_progress_v1';
 
 interface OrderedCurriculumViewProps {
   langCode: string;
+  customLanguage?: string;
+  targetLanguageName?: string;
+  onLangChange?: (code: string) => void;
+  onCustomLanguageChange?: (val: string) => void;
   onNavigate: (tab: AppTabId, subSection?: string) => void;
   onAskDoubtWithContext: (topic: string) => void;
   onOpenColorOptions?: () => void;
+  onOpenUpdates?: () => void;
+  onOpenSearch?: (initialQuery?: string) => void;
 }
 
 export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
   langCode,
+  customLanguage = '',
+  targetLanguageName,
+  onLangChange,
+  onCustomLanguageChange,
   onNavigate,
   onAskDoubtWithContext,
   onOpenColorOptions,
+  onOpenUpdates,
+  onOpenSearch,
 }) => {
   const isMl = langCode === 'ml';
+  const activeLanguageLabel = targetLanguageName || (isMl ? 'Malayalam' : 'English');
+  const [hubSearchInput, setHubSearchInput] = useState('');
   const [activeSection, setActiveSection] = useState<HubSectionTab>('all');
   const [completedIds, setCompletedIds] = useState<string[]>(() => {
     try {
@@ -210,15 +229,24 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
     },
     {
       num: '05',
-      titleMl: 'എല്ലാ വാദ്യങ്ങളും (+ ചേർക്കാം)',
-      titleEn: 'All Instruments (+ Add New)',
-      hintMl: 'ഗിറ്റാർ, ഡ്രംസ്, ഫ്ലൂട്ട്, വയലിൻ, വോക്കൽ',
-      hintEn: 'Guitar, Drums, Flute, Violin & Custom',
-      icon: Guitar,
-      action: () => onNavigate('instruments', 'guitar'),
+      titleMl: 'പ്രശസ്ത പാട്ടുകാർ & ഗാനങ്ങൾ',
+      titleEn: 'Famous Singers & Song Lists',
+      hintMl: 'യേശുദാസ്, ചിത്ര, റഹ്മാൻ & ഏത് ഗായകനും',
+      hintEn: 'Bios, Ragas & Song Chords Directory',
+      icon: Disc3,
+      action: () => onNavigate('studio', 'musicians'),
     },
     {
       num: '06',
+      titleMl: 'പിയാനോ & ഗിറ്റാർ (Chords, Root & വാദ്യങ്ങൾ)',
+      titleEn: 'Playable Piano & Guitar (Chords, Root, Carnatic/Western)',
+      hintMl: 'പിയാനോ + ഗിറ്റാർ വായിക്കാം · കർണാടക / വെസ്റ്റേൺ · റൂട്ട് & കോർഡ്സ്',
+      hintEn: 'Live Piano & Guitar pad with Chords, Root & Carnatic/Western modes',
+      icon: Guitar,
+      action: () => onNavigate('instruments', 'piano-guitar'),
+    },
+    {
+      num: '07',
       titleMl: 'Music Softwares (DAW)',
       titleEn: 'DAW Software Studio',
       hintMl: 'Logic, Studio One, FL, Cubase, Pro Tools',
@@ -227,7 +255,16 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('instruments', 'daw'),
     },
     {
-      num: '07',
+      num: '08',
+      titleMl: 'ലൈവ് പാട്ട് & കോർഡ്സ് (All Positions)',
+      titleEn: 'Live Song -> Chords, Raga & Positions',
+      hintMl: 'പാടിയാൽ കോർഡ്സ്, രാഗം, ഗിറ്റാർ/പിയാനോ/വയലിൻ',
+      hintEn: 'Sing/play -> Chords, Raga, Beat & 4 Instruments',
+      icon: Sparkles,
+      action: () => onNavigate('tuner', 'song-analyzer'),
+    },
+    {
+      num: '09',
       titleMl: 'Yousician ലൈവ് ട്യൂണർ',
       titleEn: 'Yousician Live Tuner',
       hintMl: 'കയ്യിലിരുന്ന് വായിച്ച് ട്യൂൺ ചെയ്യാം',
@@ -236,7 +273,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('tuner', 'tuner'),
     },
     {
-      num: '08',
+      num: '10',
       titleMl: 'വോയിസ് പാടി Scale കണ്ടെത്താം',
       titleEn: 'Vocal Scale & Raga Finder',
       hintMl: 'നിങ്ങൾ പാടുന്ന രാഗവും സ്കെയിലും',
@@ -245,7 +282,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('tuner', 'vocal-scale'),
     },
     {
-      num: '09',
+      num: '11',
       titleMl: 'താളം Tempo (BPM) അളക്കാം',
       titleEn: 'Tala & Beat Tempo Analyzer',
       hintMl: 'കൈകൊട്ടിയോ ടാപ്പ് ചെയ്തോ BPM അറിയാം',
@@ -254,7 +291,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('tuner', 'tempo'),
     },
     {
-      num: '10',
+      num: '12',
       titleMl: 'Chord AI (YouTube + Mic)',
       titleEn: 'Chord AI Song Practice',
       hintMl: 'പാട്ടിനൊപ്പം ലൈവ് കോർഡ്സ് ഡയഗ്രം',
@@ -263,7 +300,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('tuner', 'chord-ai'),
     },
     {
-      num: '11',
+      num: '13',
       titleMl: 'വോയിസ് & വീഡിയോ AI ട്യൂട്ടർ',
       titleEn: 'Voice & Video AI Tutor',
       hintMl: 'പാട്ട് വരികളും സ്കെയിൽ വിശകലനവും',
@@ -272,7 +309,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
       action: () => onNavigate('voice'),
     },
     {
-      num: '12',
+      num: '14',
       titleMl: 'റിയാസ്, റെക്കോർഡർ & സർക്കിൾ',
       titleEn: 'Riyaz Timer, Recorder & Fifths',
       hintMl: 'ദിവസേന പ്രാക്ടീസ് + Circle of Fifths',
@@ -310,6 +347,17 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenUpdates && (
+              <button
+                type="button"
+                onClick={onOpenUpdates}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+              >
+                <Bell className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <span>{isMl ? 'പുതിയ അപ്‌ഡേഷൻ & നോട്ടിഫിക്കേഷൻ' : 'Updates & Alerts'}</span>
+              </button>
+            )}
+
             {onOpenColorOptions && (
               <button
                 type="button"
@@ -317,7 +365,7 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
                 <Palette className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-                <span>{isMl ? 'നിറം മാറ്റൂ' : 'Theme Colors'}</span>
+                <span>{isMl ? 'സ്റ്റൈൽ, വാൾപേപ്പർ & നിറം' : 'Style & Wallpapers'}</span>
               </button>
             )}
 
@@ -331,13 +379,87 @@ export const OrderedCurriculumView: React.FC<OrderedCurriculumViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Any-Language Global Learning Selector */}
+        {onLangChange && onCustomLanguageChange && (
+          <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+              <Globe className="h-4 w-4 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <span>{isMl ? 'പഠന ഭാഷ (ഏത് ഭാഷയിലും):' : 'Study Language:'}</span>
+            </div>
+            <select
+              aria-label="Select study language"
+              value={langCode}
+              onChange={(e) => onLangChange(e.target.value)}
+              className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-amber-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.nativeName} ({l.name})
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={customLanguage}
+              onChange={(e) => onCustomLanguageChange(e.target.value)}
+              placeholder={
+                isMl
+                  ? 'മറ്റ് ഏത് ഭാഷയും ടൈപ്പ് ചെയ്യൂ (ഉദാ: Hindi, Tamil, Bengali, Urdu, French)...'
+                  : 'Or type any world language (e.g. Hindi, Tamil, Bengali, Urdu, Italian)...'
+              }
+              className="min-h-[38px] flex-1 min-w-[200px] rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+            <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+              {activeLanguageLabel}
+            </span>
+          </div>
+        )}
+
+        {/* Universal Quick Search Bar */}
+        {onOpenSearch && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onOpenSearch(hubSearchInput.trim());
+            }}
+            className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800"
+          >
+            <div className="relative flex-1 min-w-[220px]">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-amber-700 dark:text-amber-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={hubSearchInput}
+                onChange={(e) => setHubSearchInput(e.target.value)}
+                onFocus={() => onOpenSearch(hubSearchInput.trim())}
+                placeholder={
+                  isMl
+                    ? 'സെർച്ച്: പാട്ട്, ഗായകൻ (Yesudas, Chithra), രാഗം (Mohanam), കോർഡ്, എല്ലാ സോഴ്‌സുകളും...'
+                    : 'Search songs, singers, ragas, chords, instruments, DAW, or all web sources...'
+                }
+                aria-label={isMl ? 'എല്ലാം സെർച്ച് ചെയ്യൂ' : 'Search everything'}
+                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-500 focus:border-amber-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-700 px-5 py-2 text-xs font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span>{isMl ? 'തിരയൂ (All Sources)' : 'Search'}</span>
+            </button>
+          </form>
+        )}
       </section>
 
-      {/* ORDERED 01-10 QUICK-ACCESS LAUNCHPAD */}
+      {/* ORDERED 01-14 QUICK-ACCESS LAUNCHPAD */}
       <section className="rounded-2xl border border-slate-200 bg-white/95 p-5 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/90 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            {isMl ? 'എല്ലാ സൗകര്യങ്ങളും ക്രമത്തിൽ (01 – 12 Quick Launch)' : 'All Tools in Order (01 – 12 Quick Launch)'}
+            {isMl ? 'എല്ലാ സൗകര്യങ്ങളും ക്രമത്തിൽ (01 – 14 Quick Launch)' : 'All Tools in Order (01 – 14 Quick Launch)'}
           </h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {isMl ? 'ഏതെങ്കിലും ഒന്നിൽ ക്ലിക്ക് ചെയ്യൂ' : 'Tap any card to open directly'}

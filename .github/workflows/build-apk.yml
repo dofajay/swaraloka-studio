@@ -41,6 +41,26 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply Custom SwaraLoka APK Launcher Icons
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          for spec in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            IFS=':' read -r density icon_sz fg_sz <<< "$spec"
+            dir="android/app/src/main/res/mipmap-${density}"
+            mkdir -p "$dir"
+            convert public/pwa-512x512.png -resize "${icon_sz}x${icon_sz}" "${dir}/ic_launcher.png"
+            convert public/pwa-512x512.png -resize "${icon_sz}x${icon_sz}" \
+              \( +clone -threshold -1 -negate -fill white -draw "circle $((icon_sz/2)),$((icon_sz/2)) $((icon_sz/2)),0" \) \
+              -alpha off -compose CopyOpacity -composite "${dir}/ic_launcher_round.png"
+            convert public/pwa-maskable-512x512.png -resize "${fg_sz}x${fg_sz}" "${dir}/ic_launcher_foreground.png"
+          done
+          if [ -f android/app/src/main/res/values/ic_launcher_background.xml ]; then
+            sed -i 's/#[0-9A-Fa-f]\{6\}/#0C182C/g' android/app/src/main/res/values/ic_launcher_background.xml
+          else
+            mkdir -p android/app/src/main/res/values
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0C182C</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
+          fi
+
       - name: Configure Audio Permissions in AndroidManifest
         run: |
           node -e '

@@ -41,16 +41,18 @@ import {
 import {speakVoiceCoach} from '../utils/voiceCoach';
 import {ChordAiStudio} from './ChordAiStudio';
 import {EarRhythmView} from './EarRhythmView';
+import {LiveSongAnalyzer} from './LiveSongAnalyzer';
 import {YouTubeVideoSection} from './YouTubeVideoSection';
 
 interface TunerAndEarViewProps {
   strings: UiStrings;
   langCode: string;
+  targetLanguageName?: string;
   requestedSubSection?: string;
   requestSeq?: number;
 }
 
-type ToolFilterTab = 'all' | 'tuner' | 'vocal-scale' | 'tempo' | 'chord-ai' | 'practice';
+type ToolFilterTab = 'all' | 'song-analyzer' | 'tuner' | 'vocal-scale' | 'tempo' | 'chord-ai' | 'practice';
 type ActiveMicMode = 'none' | 'tuner' | 'vocal-scale' | 'tempo';
 
 interface SongChordProgression {
@@ -108,14 +110,17 @@ const SONG_CHORD_PROGRESSIONS: SongChordProgression[] = [
 export const TunerAndEarView: React.FC<TunerAndEarViewProps> = ({
   strings,
   langCode,
+  targetLanguageName,
   requestedSubSection,
   requestSeq,
 }) => {
   const isMl = langCode === 'ml';
+  const effectiveLanguage = targetLanguageName || (isMl ? 'Malayalam' : 'English');
   const [toolFilter, setToolFilter] = useState<ToolFilterTab>('all');
 
   useEffect(() => {
     if (
+      requestedSubSection === 'song-analyzer' ||
       requestedSubSection === 'tuner' ||
       requestedSubSection === 'vocal-scale' ||
       requestedSubSection === 'tempo' ||
@@ -556,6 +561,7 @@ export const TunerAndEarView: React.FC<TunerAndEarViewProps> = ({
         {(
           [
             {id: 'all', labelMl: 'എല്ലാം (All Tools)', labelEn: 'All Studio Tools'},
+            {id: 'song-analyzer', labelMl: '00. ലൈവ് പാട്ട് & കോർഡ്സ്', labelEn: '00. Live Song & Chords'},
             {id: 'tuner', labelMl: '01. Yousician ട്യൂണർ', labelEn: '01. Yousician Tuner'},
             {id: 'vocal-scale', labelMl: '02. വോയിസ് Scale കണ്ടെത്തൂ', labelEn: '02. Vocal Scale Finder'},
             {id: 'tempo', labelMl: '03. താളം Tempo (BPM)', labelEn: '03. Beat Tempo Analyzer'},
@@ -585,6 +591,11 @@ export const TunerAndEarView: React.FC<TunerAndEarViewProps> = ({
         >
           {micError}
         </div>
+      )}
+
+      {/* 00. LIVE SONG / INSTRUMENT CHORDS, RAGA, TALA & ALL INSTRUMENT POSITIONS */}
+      {showSection('song-analyzer') && (
+        <LiveSongAnalyzer langCode={langCode} targetLanguageName={effectiveLanguage} />
       )}
 
       {/* 1. YOUSICIAN-STYLE HANDS-FREE MULTI-INSTRUMENT TUNER */}
@@ -1038,8 +1049,34 @@ export const TunerAndEarView: React.FC<TunerAndEarViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="text-lg font-bold text-slate-950 dark:text-white">
-                      {isMl ? vocalScaleMatches[0].scaleNameMl : vocalScaleMatches[0].scaleNameEn}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-lg font-bold text-slate-950 dark:text-white">
+                          {isMl ? vocalScaleMatches[0].scaleNameMl : vocalScaleMatches[0].scaleNameEn}
+                        </div>
+                        <div className="mt-0.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                          {isMl ? 'റൂട്ട് നോട്ട് (Root / ആധാര ശ്രുതി):' : 'Root Note (Shruti):'}{' '}
+                          <span className="font-mono-data">{vocalScaleMatches[0].root}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const top = vocalScaleMatches[0];
+                          const msg = isMl
+                            ? `റൂട്ട് നോട്ട് ${top.root} ആണ്. സ്കെയിൽ ${top.scaleNameMl}. ചേരുന്ന കോർഡുകൾ ${top.compatibleChords.join(', ')}.`
+                            : `Root note is ${top.root}. Detected scale is ${top.scaleNameEn}. Matching chords are ${top.compatibleChords.join(', ')}.`;
+                          void speakVoiceCoach(
+                            msg,
+                            langCode,
+                            `Clear music coach speaking in ${effectiveLanguage}`
+                          ).catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>{isMl ? 'റൂട്ട് കേൾക്കൂ' : 'Speak Root'}</span>
+                      </button>
                     </div>
                     <div className="text-xs text-slate-600 dark:text-slate-300">
                       <strong>{isMl ? 'സ്വരങ്ങൾ:' : 'Scale Notes:'}</strong>{' '}

@@ -6,6 +6,7 @@ import {KEYBOARD_NOTES, SCALES_AND_RAGAS, type ScaleDefinition} from '../data/mu
 import {audioEngine, type InstrumentTimbre} from '../utils/audioEngine';
 import {InteractiveVideoPlayer} from './InteractiveVideoPlayer';
 import {KaraokeSplitterStudio} from './KaraokeSplitterStudio';
+import {MusiciansDirectory} from './MusiciansDirectory';
 import {NotationStaffView} from './NotationStaffView';
 import type {AppTabId} from './OrderedCurriculumView';
 import {PianoKeyboard, type NotationMode} from './PianoKeyboard';
@@ -13,7 +14,7 @@ import {RepertoirePanel} from './RepertoirePanel';
 import {SongComposerStudio} from './SongComposerStudio';
 import {YouTubeVideoSection} from './YouTubeVideoSection';
 
-type StudioSectionTab = 'all' | 'workbench' | 'repertoire' | 'karaoke' | 'composer' | 'videos';
+type StudioSectionTab = 'all' | 'workbench' | 'repertoire' | 'karaoke' | 'composer' | 'musicians' | 'videos';
 
 interface StudioStageProps {
   strings: UiStrings;
@@ -25,6 +26,7 @@ interface StudioStageProps {
   onCustomLanguageChange: (val: string) => void;
   onNavigate: (tab: AppTabId, subSection?: string) => void;
   requestedSubSection?: string;
+  searchPayload?: string;
   requestSeq?: number;
 }
 
@@ -59,6 +61,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
   onCustomLanguageChange,
   onNavigate,
   requestedSubSection,
+  searchPayload,
   requestSeq,
 }) => {
   const [studioView, setStudioView] = useState<StudioSectionTab>('all');
@@ -80,6 +83,7 @@ export const StudioStage: React.FC<StudioStageProps> = ({
       requestedSubSection === 'repertoire' ||
       requestedSubSection === 'karaoke' ||
       requestedSubSection === 'composer' ||
+      requestedSubSection === 'musicians' ||
       requestedSubSection === 'videos'
     ) {
       setStudioView(requestedSubSection);
@@ -154,6 +158,10 @@ export const StudioStage: React.FC<StudioStageProps> = ({
   };
 
   const isMl = langCode === 'ml';
+  const effectiveLanguage =
+    customLanguage.trim() ||
+    SUPPORTED_LANGUAGES.find((l) => l.code === langCode)?.name ||
+    (isMl ? 'Malayalam' : 'English');
   const showStudioPart = (sec: Exclude<StudioSectionTab, 'all'>) =>
     studioView === 'all' || studioView === sec;
 
@@ -168,7 +176,8 @@ export const StudioStage: React.FC<StudioStageProps> = ({
             {id: 'repertoire', labelMl: '02. കീർത്തനങ്ങൾ & പാട്ടുകൾ (പാടാം)', labelEn: '02. Keerthanams & Songs'},
             {id: 'karaoke', labelMl: '03. കരോക്കെ, സ്പ്ലിറ്റർ & ലിറിക്സ്', labelEn: '03. Karaoke, Splitter & Lyrics'},
             {id: 'composer', labelMl: '04. കമ്പോസർ, കോർഡ്സ് & ലിറിക്സ്', labelEn: '04. Composer, Chords & Lyrics'},
-            {id: 'videos', labelMl: '05. YouTube ക്ലാസ്സുകൾ', labelEn: '05. YouTube Classes'},
+            {id: 'musicians', labelMl: '05. പ്രശസ്ത പാട്ടുകാർ & ഗാനങ്ങൾ', labelEn: '05. Famous Singers & Musicians'},
+            {id: 'videos', labelMl: '06. YouTube ക്ലാസ്സുകൾ', labelEn: '06. YouTube Classes'},
           ] as {id: StudioSectionTab; labelMl: string; labelEn: string}[]
         ).map((tab) => (
           <button
@@ -627,6 +636,15 @@ export const StudioStage: React.FC<StudioStageProps> = ({
 
       {showStudioPart('composer') && (
       <SongComposerStudio langCode={langCode} />
+      )}
+
+      {showStudioPart('musicians') && (
+      <MusiciansDirectory
+        langCode={langCode}
+        targetLanguageName={effectiveLanguage}
+        initialQuery={searchPayload}
+        searchSeq={requestSeq}
+      />
       )}
     </div>
   );

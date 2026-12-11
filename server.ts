@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
 import type {Request, Response} from 'express';
+import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {GoogleGenAI, Type} from '@google/genai';
+import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1076,10 +1077,423 @@ Requirements:
     }
   });
 
+  app.post('/api/music/analyze-song', async (req: Request, res: Response) => {
+    const {
+      detectedChord = 'C',
+      detectedScale = 'C Major',
+      detectedNotes = [],
+      detectedChordsHistory = [],
+      bpm = 92,
+      songHint = '',
+      inputMode = 'sing',
+      language = 'Malayalam',
+    } = (req.body || {}) as {
+      detectedChord?: string;
+      detectedScale?: string;
+      detectedNotes?: string[];
+      detectedChordsHistory?: string[];
+      bpm?: number;
+      songHint?: string;
+      inputMode?: string;
+      language?: string;
+    };
+
+    try {
+      const ai = getAiClient();
+      const prompt = `A learner just ${inputMode === 'sing' ? 'sang a melody' : 'played an instrument'} into the mic.
+Acoustic Telemetry:
+- Detected Chord: ${detectedChord}
+- Detected Scale/Raga Estimate: ${detectedScale}
+- Captured Notes Trail: ${Array.isArray(detectedNotes) ? detectedNotes.join(', ') : ''}
+- Chord History: ${Array.isArray(detectedChordsHistory) ? detectedChordsHistory.join(' -> ') : ''}
+- Tempo: ${bpm} BPM
+- Optional Song Hint: "${songHint}"
+- Target Explanation Language: "${language}"
+
+Respond in "${language}" with:
+1. refinedRagaOrScale: Clear Western + Carnatic/Hindustani Raga & Scale match.
+2. recommendedChords: Array of 4 to 6 clean chord names (e.g. ["Am", "F", "C", "G"]) that fit this song.
+3. capoTip: Practical guitar capo advice (e.g. "No Capo (Open Chords)" or "Capo on 2nd Fret").
+4. strummingPattern: Recommended rhythm pattern (e.g. "D - D U - U D U (4/4)" or "6/8 Dadra Acoustic").
+5. summary: Helpful explanation in "${language}" about the song mood, raga, and tala.
+6. instrumentPositionsNote: Concise guidance in "${language}" showing how to play these chords/swaras across Guitar, Keyboard, Violin, and Flute.`;
+
+      const schema = {
+        type: Type.OBJECT,
+        properties: {
+          refinedRagaOrScale: {type: Type.STRING},
+          recommendedChords: {type: Type.ARRAY, items: {type: Type.STRING}},
+          capoTip: {type: Type.STRING},
+          strummingPattern: {type: Type.STRING},
+          summary: {type: Type.STRING},
+          instrumentPositionsNote: {type: Type.STRING},
+        },
+      };
+
+      let raw = '';
+      for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const) {
+        try {
+          const resp = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'You are a master Indian Classical, Malayalam film, Sufi, and Western musicologist & multi-instrument instructor. Return clean JSON.',
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            },
+          });
+          raw = (resp.text || '').trim();
+          if (raw) break;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('GEMINI_API_KEY')) throw err;
+        }
+      }
+
+      const parsed = JSON.parse(raw || '{}');
+      res.json({
+        refinedRagaOrScale: parsed.refinedRagaOrScale || detectedScale,
+        recommendedChords:
+          Array.isArray(parsed.recommendedChords) && parsed.recommendedChords.length > 0
+            ? parsed.recommendedChords.slice(0, 6)
+            : [detectedChord, 'G', 'Am', 'F'],
+        capoTip: parsed.capoTip || 'Open Position (No Capo)',
+        strummingPattern: parsed.strummingPattern || 'D - D U - U D U',
+        summary: parsed.summary || `Matched ${detectedScale} around ${detectedChord} at ${bpm} BPM.`,
+        instrumentPositionsNote:
+          parsed.instrumentPositionsNote ||
+          'Play the highlighted chord shapes on Guitar & Keyboard while matching Violin and Flute root notes.',
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : '';
+      if (msg.includes('GEMINI_API_KEY')) {
+        handleApiError(res, error);
+        return;
+      }
+      const isMl = language.toLowerCase().includes('malayalam') || language.toLowerCase() === 'ml';
+      res.json({
+        refinedRagaOrScale: `${detectedScale} (${detectedChord})`,
+        recommendedChords: [detectedChord || 'C', 'G', 'Am', 'F'],
+        capoTip: 'Open Position (No Capo)',
+        strummingPattern: bpm < 80 ? 'D - D U - D U (Slow Ballad)' : 'D - D U - U D U (4/4)',
+        summary: isMl
+          ? `നിങ്ങൾ പാടിയ/വായിച്ച ശബ്ദം ${detectedScale} അടിസ്ഥാനത്തിലും ${bpm} BPM താളത്തിലുമാണ്. താഴെയുള്ള കോർഡുകൾ ഇതിന് അനുയോജ്യമാണ്.`
+          : `Your performance aligns with ${detectedScale} around ${bpm} BPM.`,
+        instrumentPositionsNote: isMl
+          ? 'ഗിറ്റാറിൽ താഴെ കാണുന്ന ഫ്രെറ്റ് ഡയഗ്രമും കീബോർഡിൽ പച്ച/സ്വർണ്ണ നിറത്തിലുള്ള കട്ടകളും ഒരുമിച്ച് വായിക്കൂ.'
+          : 'Use the synchronized Guitar fretboard, Piano highlight, Violin stops, and Flute holes shown below.',
+      });
+    }
+  });
+
+  app.post('/api/music/musician', async (req: Request, res: Response) => {
+    const query = String(req.body?.query || '').trim().slice(0, 140);
+    const language = String(req.body?.language || 'Malayalam').trim().slice(0, 60);
+
+    if (!query) {
+      res.status(400).json({error: 'Musician or singer name is required.'});
+      return;
+    }
+
+    try {
+      const ai = getAiClient();
+      const prompt = `Provide an accurate, inspiring encyclopedic profile and famous songs directory for the singer, composer, or musician: "${query}".
+Explanation Language: "${language}".
+
+Include:
+- name: Official English stage/full name
+- localName: Native script / local honorific name (e.g. Malayalam/Hindi/Tamil script if applicable)
+- roleOrInstrument: Vocalist / Music Director / Instrumentalist & primary instruments
+- era: Active decades (e.g. "1961 – Present")
+- tradition: One of "Malayalam", "Indian Classical", "Sufi & Ghazal", "Film Playback", "Western"
+- region: Home state/country
+- bio: 2–3 clear engaging sentences written in "${language}" about their musical style, voice/craft, and legacy
+- signatureRagasOrScales: Array of 3 to 5 ragas/scales they are famous for
+- awardsOrHighlight: Major awards or milestone written in "${language}"
+- notableSongs: Array of 5 to 7 iconic songs/pieces by this artist with:
+  - title (song name)
+  - filmOrAlbum (movie, album, or concert name)
+  - year (e.g. "1995")
+  - ragaOrScale (e.g. "Mohanam / C Pentatonic")
+  - keyChords (array of 3–4 playable chord symbols like ["Am", "F", "G", "Em"])
+  - bpm (integer tempo e.g. 90)`;
+
+      const musicianSchema = {
+        type: Type.OBJECT,
+        required: [
+          'name',
+          'localName',
+          'roleOrInstrument',
+          'bio',
+          'signatureRagasOrScales',
+          'notableSongs',
+        ],
+        properties: {
+          name: {type: Type.STRING},
+          localName: {type: Type.STRING},
+          roleOrInstrument: {type: Type.STRING},
+          era: {type: Type.STRING},
+          tradition: {type: Type.STRING},
+          region: {type: Type.STRING},
+          bio: {type: Type.STRING},
+          signatureRagasOrScales: {type: Type.ARRAY, items: {type: Type.STRING}},
+          awardsOrHighlight: {type: Type.STRING},
+          notableSongs: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              required: ['title', 'filmOrAlbum', 'ragaOrScale', 'keyChords', 'bpm'],
+              properties: {
+                title: {type: Type.STRING},
+                filmOrAlbum: {type: Type.STRING},
+                year: {type: Type.STRING},
+                ragaOrScale: {type: Type.STRING},
+                keyChords: {type: Type.ARRAY, items: {type: Type.STRING}},
+                bpm: {type: Type.INTEGER},
+              },
+            },
+          },
+        },
+      };
+
+      let raw = '';
+      for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const) {
+        try {
+          const resp = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'You are an encyclopedic music historian specializing in Malayalam, Carnatic, Hindustani, Bollywood, Sufi, and Global musicians and singers. Always include complete bio and 5 to 6 notableSongs.',
+              responseMimeType: 'application/json',
+              responseSchema: musicianSchema,
+              thinkingConfig: {
+                thinkingLevel:
+                  model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+              },
+            },
+          });
+          raw = (resp.text || '').trim();
+          if (raw) break;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('GEMINI_API_KEY')) throw err;
+        }
+      }
+
+      const parsed = JSON.parse(raw || '{}');
+      res.json({
+        id: `ai-${query.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name: parsed.name || query,
+        localName: parsed.localName || query,
+        roleOrInstrument: parsed.roleOrInstrument || 'Vocalist & Musician',
+        era: parsed.era || 'Classic & Contemporary',
+        tradition: parsed.tradition || 'Film Playback',
+        region: parsed.region || 'India / Global',
+        bio: parsed.bio || `${query} is celebrated for expressive musical artistry and timeless melodies.`,
+        signatureRagasOrScales:
+          Array.isArray(parsed.signatureRagasOrScales) && parsed.signatureRagasOrScales.length > 0
+            ? parsed.signatureRagasOrScales
+            : ['Mohanam', 'Kalyani', 'Major Scale'],
+        awardsOrHighlight: parsed.awardsOrHighlight || 'Celebrated across generations of listeners',
+        notableSongs: Array.isArray(parsed.notableSongs) ? parsed.notableSongs : [],
+      });
+    } catch (error) {
+      handleApiError(res, error);
+    }
+  });
+
+  app.post('/api/music/knowledge', async (req: Request, res: Response) => {
+    const query = String(req.body?.query || '').trim().slice(0, 200);
+    const language = String(req.body?.language || 'Malayalam').trim().slice(0, 60);
+
+    if (!query) {
+      res.status(400).json({error: 'Search query is required.'});
+      return;
+    }
+
+    try {
+      const ai = getAiClient();
+      const prompt = `Search and synthesize comprehensive, accurate musical knowledge from all reliable music sources about: "${query}".
+Learner Language: "${language}".
+
+Write a well-organized, practical guide entirely in "${language}" covering:
+- Overview / Origin (Singer, Raga, Song, Instrument, or Theory concept)
+- Musical Details: Scale / Raga, Root Note (Shruti/Key), Swaras, Tala/BPM, and Guitar/Piano Chords (where relevant)
+- Famous Songs or Examples & Listening/Practice Tips
+
+Keep formatting clean, clear, and easy to read.`;
+
+      let answerText = '';
+      let sources: Array<{title: string; uri: string}> = [];
+
+      // 1. Try Gemini Google Search Grounding first
+      try {
+        const groundedResp = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            tools: [{googleSearch: {}}],
+            systemInstruction:
+              'You are an omnilingual music encyclopedia combining Carnatic, Hindustani, Sufi, Malayalam, Bollywood, and Western music theory with grounded web sources.',
+          },
+        });
+
+        answerText = (groundedResp.text || '').trim();
+        const chunks = groundedResp.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(chunks)) {
+          const seen = new Set<string>();
+          sources = chunks
+            .map((c: {web?: {title?: string; uri?: string}}) => ({
+              title: (c.web?.title || '').trim(),
+              uri: (c.web?.uri || '').trim(),
+            }))
+            .filter((s) => s.uri && !seen.has(s.uri) && seen.add(s.uri))
+            .slice(0, 6);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('GEMINI_API_KEY')) throw err;
+      }
+
+      // 2. Gather real public music sources (Wikipedia, MusicBrainz, YouTube)
+      if (!answerText || sources.length === 0) {
+        const sourceSnippets: string[] = [];
+        const collectedSources: Array<{title: string; uri: string}> = [...sources];
+        const seenUris = new Set(collectedSources.map((s) => s.uri));
+
+        const addSource = (title: string, uri: string) => {
+          if (uri && !seenUris.has(uri)) {
+            seenUris.add(uri);
+            collectedSources.push({title, uri});
+          }
+        };
+
+        const [wikiRes, mbRes, ytRes] = await Promise.allSettled([
+          fetch(
+            `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+              `${query} music`
+            )}&srlimit=3&utf8=&format=json`,
+            {headers: {'User-Agent': 'SwaraLokaStudio/2.4'}}
+          ).then((r) => (r.ok ? r.json() : null)),
+          fetch(
+            `https://musicbrainz.org/ws/2/recording/?query=${encodeURIComponent(query)}&limit=3&fmt=json`,
+            {headers: {'User-Agent': 'SwaraLokaStudio/2.4 (music-learning)'}}
+          ).then((r) => (r.ok ? r.json() : null)),
+          fetchYouTubeVideos(`${query} song raga chords tutorial`),
+        ]);
+
+        if (wikiRes.status === 'fulfilled' && wikiRes.value?.query?.search) {
+          for (const item of wikiRes.value.query.search as Array<{
+            title?: string;
+            snippet?: string;
+            pageid?: number;
+          }>) {
+            if (item.title && item.pageid) {
+              const cleanSnippet = String(item.snippet || '').replace(/<[^>]+>/g, '');
+              sourceSnippets.push(`Wikipedia (${item.title}): ${cleanSnippet}`);
+              addSource(
+                `Wikipedia: ${item.title}`,
+                `https://en.wikipedia.org/?curid=${item.pageid}`
+              );
+            }
+          }
+        }
+
+        if (mbRes.status === 'fulfilled' && Array.isArray(mbRes.value?.recordings)) {
+          for (const rec of mbRes.value.recordings.slice(0, 3) as Array<{
+            id?: string;
+            title?: string;
+            'artist-credit'?: Array<{name?: string}>;
+          }>) {
+            if (rec.id && rec.title) {
+              const artist = rec['artist-credit']?.[0]?.name || 'Artist';
+              sourceSnippets.push(`MusicBrainz Recording: ${rec.title} by ${artist}`);
+              addSource(
+                `MusicBrainz: ${rec.title} — ${artist}`,
+                `https://musicbrainz.org/recording/${rec.id}`
+              );
+            }
+          }
+        }
+
+        if (ytRes.status === 'fulfilled' && Array.isArray(ytRes.value)) {
+          for (const vid of ytRes.value.slice(0, 2)) {
+            sourceSnippets.push(`YouTube Lesson/Track: ${vid.title} (${vid.channel})`);
+            addSource(
+              `YouTube: ${vid.title}`,
+              `https://www.youtube.com/watch?v=${vid.videoId}`
+            );
+          }
+        }
+
+        sources = collectedSources.slice(0, 6);
+
+        if (!answerText) {
+          const groundedPrompt = `${prompt}
+
+Reference snippets retrieved from Wikipedia, MusicBrainz & YouTube:
+${sourceSnippets.length > 0 ? sourceSnippets.join('\n') : 'Use verified global & Indian classical/film music knowledge.'}`;
+
+          for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const) {
+            try {
+              const synth = await ai.models.generateContent({
+                model,
+                contents: groundedPrompt,
+                config: {
+                  systemInstruction:
+                    'You are an omnilingual music encyclopedia combining Carnatic, Hindustani, Sufi, Malayalam, Bollywood, and Western music theory.',
+                  thinkingConfig: {
+                    thinkingLevel:
+                      model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+                  },
+                },
+              });
+              answerText = (synth.text || '').trim();
+              if (answerText) break;
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : '';
+              if (msg.includes('GEMINI_API_KEY')) throw err;
+            }
+          }
+
+          if (!answerText && sourceSnippets.length > 0) {
+            answerText = sourceSnippets.join('\n\n');
+          }
+        }
+      }
+
+      if (!answerText) {
+        res.status(502).json({error: 'Could not retrieve music details for this query.'});
+        return;
+      }
+
+      res.json({
+        query,
+        language,
+        answerText,
+        sources,
+      });
+    } catch (error) {
+      handleApiError(res, error);
+    }
+  });
+
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
-      server: {middlewareMode: true},
+      server: {
+        middlewareMode: true,
+        hmr: {
+          server: httpServer,
+        },
+        ws: {
+          server: httpServer,
+        },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1091,7 +1505,7 @@ Requirements:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`SwaraLoka server listening on http://0.0.0.0:${PORT}`);
   });
 }

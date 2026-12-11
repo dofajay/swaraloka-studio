@@ -89,6 +89,40 @@
   }
 }
 
+/* UI Option Style Presets */
+:root[data-ui-style="royal-concert"] main section,
+:root[data-ui-style="royal-concert"] main article {
+  box-shadow: 0 10px 30px -12px rgba(217, 119, 6, 0.22);
+}
+
+:root[data-ui-style="sufi-velvet"] main section,
+:root[data-ui-style="sufi-velvet"] main article {
+  box-shadow: 0 10px 32px -10px rgba(190, 18, 60, 0.22);
+}
+
+:root[data-ui-style="glass-studio"] main section,
+:root[data-ui-style="glass-studio"] main article {
+  backdrop-filter: blur(18px);
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+.dark[data-ui-style="glass-studio"] main section,
+.dark[data-ui-style="glass-studio"] main article {
+  background-color: rgba(15, 23, 42, 0.72);
+}
+
+/* Card & Option Border Shape Styles */
+:root[data-card-style="crisp"] main section,
+:root[data-card-style="crisp"] main article,
+:root[data-card-style="crisp"] main button {
+  border-radius: 0.45rem;
+}
+
+:root[data-card-style="soft"] main section,
+:root[data-card-style="soft"] main article {
+  border-radius: 1.65rem;
+}
+
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

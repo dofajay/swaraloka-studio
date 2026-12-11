@@ -43,6 +43,7 @@ import {DawStudioView} from './DawStudioView';
 import {InteractiveVideoPlayer} from './InteractiveVideoPlayer';
 import {NotationStaffView} from './NotationStaffView';
 import {PianoKeyboard, type NotationMode} from './PianoKeyboard';
+import {PianoGuitarJamStudio} from './PianoGuitarJamStudio';
 import {YouTubeVideoSection, type YouTubeQuickQuery} from './YouTubeVideoSection';
 
 interface InstrumentsHubViewProps {
@@ -51,7 +52,16 @@ interface InstrumentsHubViewProps {
   requestSeq?: number;
 }
 
-type BuiltInInstrumentTab = 'vocal' | 'guitar' | 'keyboard' | 'drums' | 'flute' | 'violin' | 'daw' | 'shortcuts';
+type BuiltInInstrumentTab =
+  | 'piano-guitar'
+  | 'vocal'
+  | 'guitar'
+  | 'keyboard'
+  | 'drums'
+  | 'flute'
+  | 'violin'
+  | 'daw'
+  | 'shortcuts';
 const CUSTOM_INST_STORAGE_KEY = 'swaraloka_custom_instruments_v1';
 
 const DRUM_PADS: {id: DrumPadId; label: string; keyHint: string}[] = [
@@ -92,7 +102,7 @@ export const InstrumentsHubView: React.FC<InstrumentsHubViewProps> = ({
   requestSeq,
 }) => {
   const isMl = langCode === 'ml';
-  const [subTab, setSubTab] = useState<string>('guitar');
+  const [subTab, setSubTab] = useState<string>('piano-guitar');
   const [bannerError, setBannerError] = useState(false);
 
   useEffect(() => {
@@ -335,6 +345,12 @@ export const InstrumentsHubView: React.FC<InstrumentsHubViewProps> = ({
   };
 
   const subTabs: {id: BuiltInInstrumentTab; label: string}[] = [
+    {
+      id: 'piano-guitar',
+      label: isMl
+        ? '00. പിയാനോ & ഗിറ്റാർ (Chords · Root · Carnatic/Western)'
+        : '00. Piano & Guitar (Chords & Root)',
+    },
     {id: 'vocal', label: isMl ? '01. വോക്കൽ (Voice)' : '01. Vocal (Voice)'},
     {id: 'guitar', label: isMl ? '02. ഗിറ്റാർ (Scales & Chords)' : '02. Guitar (Scales & Chords)'},
     {id: 'keyboard', label: isMl ? '03. കീബോർഡ് (Scales)' : '03. Keyboard (Scales)'},
@@ -517,7 +533,7 @@ export const InstrumentsHubView: React.FC<InstrumentsHubViewProps> = ({
             </h2>
           </div>
 
-          {subTab !== 'daw' && subTab !== 'shortcuts' && (
+          {subTab !== 'daw' && subTab !== 'shortcuts' && subTab !== 'piano-guitar' && (
             <button
               type="button"
               onClick={() => setShowVideoClass((v) => !v)}
@@ -666,6 +682,9 @@ export const InstrumentsHubView: React.FC<InstrumentsHubViewProps> = ({
           onRemove={handleRemoveCustomInstrument}
         />
       )}
+
+      {/* PLAYABLE PIANO & GUITAR JAM STUDIO (CHORDS + ROOT + CARNATIC / WESTERN) */}
+      {subTab === 'piano-guitar' && <PianoGuitarJamStudio langCode={langCode} />}
 
       {/* GUITAR MODULE (SCALES FRETBOARD + CHORDS + STAFF NOTATION + VIDEO CLASS) */}
       {subTab === 'guitar' && (
@@ -1473,6 +1492,21 @@ export const InstrumentsHubView: React.FC<InstrumentsHubViewProps> = ({
           Exclude<BuiltInInstrumentTab, 'daw'>,
           {titleMl: string; titleEn: string; query: string; quickQueries: YouTubeQuickQuery[]}
         > = {
+          'piano-guitar': {
+            titleMl: 'പിയാനോ & ഗിറ്റാർ കോർഡുകൾ (Carnatic & Western) — YouTube പാഠങ്ങൾ',
+            titleEn: 'Piano & Guitar Chords (Carnatic & Western) — YouTube Video Classes',
+            query: `piano guitar chords carnatic western beginner ${isMl ? 'malayalam' : 'tutorial'}`,
+            quickQueries: [
+              {
+                label: isMl ? 'പിയാനോ കോർഡുകളും റൂട്ടും' : 'Piano Chords & Root',
+                query: `piano chords root note scales ${isMl ? 'malayalam' : 'beginner tutorial'}`,
+              },
+              {
+                label: isMl ? 'ഗിറ്റാർ കോർഡ്സ് & കർണാടക രാഗം' : 'Guitar Carnatic & Chords',
+                query: 'guitar carnatic raga chords strumming lesson',
+              },
+            ],
+          },
           guitar: {
             titleMl: 'ഗിറ്റാർ സ്കെയിലുകളും കോർഡുകളും — YouTube വീഡിയോ ക്ലാസുകൾ',
             titleEn: 'Guitar Scales, Chords & Strumming — YouTube Video Classes',
